@@ -1,7 +1,7 @@
 // Pure text rendering for the 576x288 glasses card.
 // Only glyphs known to render on G2: ● ○ ▲ ▼ ▶ ◀ ★ ━ ─ █ ╭╮╰╯ (emoji are silently dropped).
 
-import { ACTION_LABELS, ADD_MARGIN_MAX_USD, ADD_MARGIN_TARGET_PCT, type ActionKind, type PositionView, type Snapshot } from '../../shared/protocol.ts';
+import { ACTION_LABELS, ADD_MARGIN_MAX_USD, ADD_MARGIN_TARGET_PCT, type ActionKind, type HistoryEntry, type PositionView, type Snapshot } from '../../shared/protocol.ts';
 
 const BAR_CELLS = 10;
 const BAR_FULL_AT_PCT = 20; // 20%+ away from liquidation = full safety bar
@@ -199,4 +199,25 @@ export function emptyCard(snap: Snapshot): string {
 
 export function statusCard(message: string): string {
   return ['PERPGUARD', '━━━━━━━━━━━━━━━━━━━━━━━━━━', message, '', '> 2x tap exit'].join('\n');
+}
+
+/**
+ * "While you were away": protective actions taken by someone or something other than these glasses
+ * (Telegram, the Mini App, Guardian) since the glasses last saw the history. Newest first, max 3.
+ */
+export function awayCard(entries: HistoryEntry[], now = new Date()): string {
+  const hhmm = (ts: number) => {
+    const d = new Date(ts);
+    const sameDay = d.toDateString() === now.toDateString();
+    const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return sameDay ? t : `${d.getMonth() + 1}/${d.getDate()} ${t}`;
+  };
+  const shown = entries.slice(0, 3);
+  const lines = shown.flatMap((e) => {
+    const what = e.action === 'guardian' ? 'Guardian acted' : ACTION_LABELS[e.action];
+    const detail = e.action === 'guardian' ? e.message.split(';')[0]! : `by ${e.source}`; // Guardian: what it did
+    return [`${hhmm(e.ts)} ${e.ok ? '' : 'FAILED '}${what} ${e.coin}`, `   ${detail}`.slice(0, 32)];
+  });
+  const more = entries.length > shown.length ? `   +${entries.length - shown.length} more in /history` : '';
+  return ['PERPGUARD  ★ WHILE YOU WERE AWAY', '━━━━━━━━━━━━━━━━━━━━━━━━━━', ...lines, `> tap back${more}`].join('\n');
 }

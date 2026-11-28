@@ -2,6 +2,11 @@ import {
   AudioInputSource,
   OsEventTypeList,
   CreateStartUpPageContainer,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
+  ImageRawDataUpdateResult,
+  MenuContainerProperty,
+  MenuItemProperty,
   RebuildPageContainer,
   StartUpPageCreateResult,
   TextContainerProperty,
@@ -10,8 +15,9 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import type { ActionKind, ClientMessage, PositionView, ServerMessage, Snapshot } from '../../shared/protocol.ts';
+import { ACTION_LABELS, type ActionKind, type ClientMessage, type HistoryEntry, type PositionView, type ServerMessage, type Snapshot } from '../../shared/protocol.ts';
 import {
+  awayCard,
   pairingCard,
   confirmCard,
   emptyCard,
@@ -26,6 +32,7 @@ import {
   thinkingCard,
   workingCard,
 } from './card.ts';
+import { BIG, bigKey, bigNumberFor, bigNumberPng, type BigNumber } from './bignum.ts';
 
 const BACKEND_URL: string = import.meta.env.VITE_BACKEND_URL ?? 'http://localhost:8787';
 const WS_URL = BACKEND_URL.replace(/^http/, 'ws') + '/ws';
@@ -50,7 +57,8 @@ type Mode =
   | { kind: 'notUnderstood'; transcript: string }
   | { kind: 'pairing'; code: string; botUsername: string | null; expires: number }
   | { kind: 'working'; coin: string; action: ActionKind; requestId: string }
-  | { kind: 'result'; ok: boolean; message: string; title?: string };
+  | { kind: 'result'; ok: boolean; message: string; title?: string }
+  | { kind: 'away'; text: string };
 let mode: Mode = { kind: 'card' };
 const CONFIRM_TIMEOUT_MS = 10_000; // a stale confirm screen must never fire later
 // A tap this soon after the confirm screen appears is a bounce or a double tap from the screen before:
@@ -67,12 +75,84 @@ const mirror = document.getElementById('mirror')!;
 
 // ---------- rendering ----------
 
-async function show(text: string) {
+// Two page layouts: the position card (text + the big liquidation number as an image) and text only
+// for every other screen, so an image can never cover a menu or confirm line. Switching layout is a
+// rebuild; anything else is an in-place update. Only the newest screen is drawn (no backlog over BLE).
+type Layout = 'text' | 'card';
+let layout: Layout = 'text';
+let imagesBroken = false; // an image update failed once: stay text-only (the text has the same number)
+let lastImageKey = '';
+let pending: { text: string; big: BigNumber | null } | null = null;
+let drawing = false;
+
+// The glasses' own contextual menu (temple or R1 ring): each protective action opens its confirm
+// screen directly. Every layout carries it, because a rebuild without a menu clears it.
+const CONTEXT_ACTIONS: ActionKind[] = ['addMargin', 'close50', 'closeAll', 'stopBreakEven', 'stop2pct'];
+const contextMenu = () =>
+  new MenuContainerProperty({
+    menuItems: CONTEXT_ACTIONS.map((a, i) => new MenuItemProperty({ itemName: ACTION_LABELS[a], itemID: i + 1 })),
+  });
+
+function pageFor(want: Layout, text: string) {
+  const textObject = [
+    new TextContainerProperty({
+      xPosition: 8, yPosition: 8, width: 560, height: 272,
+      containerID: CARD.id, containerName: CARD.name, content: text, isEventCapture: 1,
+      ...(want === 'card' ? { zOrderIndex: 1 } : {}),
+    }),
+  ];
+  if (want === 'text') return { containerTotalNum: 1, textObject, menuObject: contextMenu() };
+  const imageObject = [
+    new ImageContainerProperty({
+      xPosition: BIG.x, yPosition: BIG.y, width: BIG.width, height: BIG.height,
+      containerID: BIG.id, containerName: BIG.name, zOrderIndex: 2,
+    }),
+  ];
+  return { containerTotalNum: 2, textObject, imageObject, menuObject: contextMenu() };
+}
+
+async function draw(job: { text: string; big: BigNumber | null }) {
+  const b = bridge!;
+  const want: Layout = job.big && !imagesBroken ? 'card' : 'text';
+  if (want !== layout) {
+    const ok = await b.rebuildPageContainer(new RebuildPageContainer(pageFor(want, job.text))).catch(() => false);
+    if (!ok) {
+      if (want === 'card') imagesBroken = true; // keep the text-only page that still works
+      await b.textContainerUpgrade(new TextContainerUpgrade({ containerID: CARD.id, containerName: CARD.name, content: job.text }));
+      return;
+    }
+    layout = want;
+    lastImageKey = '';
+  } else {
+    await b.textContainerUpgrade(new TextContainerUpgrade({ containerID: CARD.id, containerName: CARD.name, content: job.text }));
+  }
+  if (layout === 'card' && job.big && bigKey(job.big) !== lastImageKey) {
+    const res = await b.updateImageRawData(
+      new ImageRawDataUpdate({ containerID: BIG.id, containerName: BIG.name, imageData: await bigNumberPng(job.big) }),
+    );
+    if (res === ImageRawDataUpdateResult.success) lastImageKey = bigKey(job.big);
+    else {
+      console.warn('[perpguard] big number image failed:', res, '- text only from now on');
+      imagesBroken = true;
+    }
+  }
+}
+
+async function show(text: string, big: BigNumber | null = null) {
   mirror.textContent = text;
   if (!bridge || !glassesReady) return;
-  await bridge.textContainerUpgrade(
-    new TextContainerUpgrade({ containerID: CARD.id, containerName: CARD.name, content: text }),
-  );
+  pending = { text, big };
+  if (drawing) return;
+  drawing = true;
+  try {
+    while (pending) {
+      const job = pending;
+      pending = null;
+      await draw(job).catch((err) => console.warn('[perpguard] draw failed', err));
+    }
+  } finally {
+    drawing = false;
+  }
 }
 
 function currentPosition(): PositionView | null {
@@ -111,7 +191,9 @@ function render() {
     case 'card': {
       if (!snap) return;
       const p = currentPosition();
-      return void show(p ? positionCard(snap, p, positionIndex, staleSec()) : emptyCard(snap));
+      return void (p
+        ? show(positionCard(snap, p, positionIndex, staleSec()), bigNumberFor(p, staleSec(), STALE_AFTER_SEC))
+        : show(emptyCard(snap)));
     }
     case 'menu': {
       const p = positionFor(mode.coin);
@@ -125,6 +207,8 @@ function render() {
       return void show(workingCard(mode.action, mode.coin));
     case 'result':
       return void show(resultCard(mode.ok, mode.message, mode.title));
+    case 'away':
+      return void show(mode.text);
     case 'listening':
       return void show(listeningCard((Date.now() - mode.started) / 1000));
     case 'thinking':
@@ -139,6 +223,36 @@ function render() {
 // ---------- pairing (glasses that reach the server remotely, e.g. the packaged app) ----------
 
 const TOKEN_KEY = 'perpguard_device_token';
+const SEEN_KEY = 'perpguard_history_seen'; // newest history timestamp these glasses have shown
+let historyChecked = false; // only the first history message after (re)connecting can be "while away"
+
+async function loadSeen(): Promise<number> {
+  try {
+    return Number((bridge ? await bridge.getLocalStorage(SEEN_KEY) : localStorage.getItem(SEEN_KEY)) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+async function saveSeen(ts: number) {
+  try {
+    if (bridge) await bridge.setLocalStorage(SEEN_KEY, String(ts));
+    else localStorage.setItem(SEEN_KEY, String(ts));
+  } catch {
+    // shown again next time: harmless
+  }
+}
+
+/** On reconnect: what Telegram, the Mini App or Guardian did while these glasses were off. */
+async function onHistory(entries: HistoryEntry[]) {
+  const newest = entries[0]?.ts ?? 0;
+  const first = !historyChecked;
+  historyChecked = true;
+  const seen = await loadSeen();
+  if (newest > seen) await saveSeen(newest);
+  if (!first || !seen) return; // first run ever: nothing to catch up on
+  const missed = entries.filter((e) => e.ts > seen && !e.source.startsWith('glasses'));
+  if (missed.length && mode.kind === 'card') setMode({ kind: 'away', text: awayCard(missed) });
+}
 let deviceToken = '';
 let tokenTried = false;
 
@@ -270,9 +384,11 @@ function connect() {
       staleShown = -1;
       statusShown = false;
       renderSnapshot();
+    } else if (msg.type === 'history') {
+      void onHistory(msg.entries);
     } else if (msg.type === 'notice') {
       // Guardian acted on its own: show it unless the wearer is in the middle of something.
-      if (mode.kind === 'card' || mode.kind === 'result' || mode.kind === 'notUnderstood') {
+      if (mode.kind === 'card' || mode.kind === 'result' || mode.kind === 'notUnderstood' || mode.kind === 'away') {
         setMode({ kind: 'result', ok: msg.ok, message: msg.message, title: msg.title });
       }
     } else if (msg.type === 'voiceResult') {
@@ -294,6 +410,7 @@ function connect() {
   ws.onclose = () => {
     ws = null;
     tokenTried = false;
+    historyChecked = false;
     if (mode.kind === 'listening') {
       clearInterval(listenTicker);
       void bridge?.audioControl(false).catch(() => false);
@@ -318,8 +435,18 @@ async function onEvent(event: EvenHubEvent) {
     if (mode.kind === 'listening') audioChunks.push(toBytes(event.audioEvent.audioPcm));
     return;
   }
+  if (event.menuItemClickEvent) {
+    const action = CONTEXT_ACTIONS[(event.menuItemClickEvent.itemID ?? 0) - 1];
+    const idle = mode.kind === 'card' || mode.kind === 'menu' || mode.kind === 'confirm' || mode.kind === 'result' || mode.kind === 'notUnderstood' || mode.kind === 'away';
+    const coin = mode.kind === 'menu' || mode.kind === 'confirm' ? mode.coin : currentPosition()?.coin;
+    if (!action || !idle) return;
+    if (!lastSnapshot?.canTrade) return setMode({ kind: 'result', ok: false, message: 'This account is watch-only here. Nothing was sent.' });
+    if (!coin) return setMode({ kind: 'result', ok: false, message: 'No open position to protect.' });
+    setMode({ kind: 'confirm', coin, action, expires: Date.now() + CONFIRM_TIMEOUT_MS }); // still needs a tap
+    return;
+  }
   const { type, isInput } = eventTypeOf(event);
-  if (!isInput) return; // audio / menu events are handled elsewhere (later)
+  if (!isInput) return;
 
   const isClick = type === undefined || type === OsEventTypeList.CLICK_EVENT; // CLICK can arrive as undefined
   const scroll =
@@ -338,7 +465,7 @@ async function onEvent(event: EvenHubEvent) {
     return;
   }
   if (type === OsEventTypeList.LONG_PRESS_EVENT) {
-    if (mode.kind === 'card' || mode.kind === 'menu' || mode.kind === 'notUnderstood' || mode.kind === 'result') await startListening();
+    if (mode.kind === 'card' || mode.kind === 'menu' || mode.kind === 'notUnderstood' || mode.kind === 'result' || mode.kind === 'away') await startListening();
     return;
   }
   if (type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
@@ -392,6 +519,7 @@ async function onEvent(event: EvenHubEvent) {
       break; // ignore input while busy
     case 'result':
     case 'notUnderstood':
+    case 'away':
       if (isClick) setMode({ kind: 'card' });
       break;
     case 'pairing':
@@ -414,21 +542,7 @@ async function startGlasses(): Promise<void> {
   }
   bridge = found;
 
-  const page = () => ({
-    containerTotalNum: 1,
-    textObject: [
-      new TextContainerProperty({
-        xPosition: 8,
-        yPosition: 8,
-        width: 560,
-        height: 272,
-        containerID: CARD.id,
-        containerName: CARD.name,
-        content: statusCard('Starting...'),
-        isEventCapture: 1,
-      }),
-    ],
-  });
+  const page = () => pageFor('text', statusCard('Starting...'));
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page()));
   glassesReady = result === StartUpPageCreateResult.success;
   if (!glassesReady) {

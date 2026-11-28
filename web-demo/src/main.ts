@@ -16,6 +16,7 @@ import {
   thinkingCard,
 } from '../../glasses/src/card.ts';
 import { parseCommand } from '../../backend/src/grammar.ts';
+import { BIG, bigNumberFor, drawBigNumber } from '../../glasses/src/bignum.ts';
 import { loadModel, startRecording, transcribe } from './voice.ts';
 import { ACTION_LABELS, ADD_MARGIN_MAX_USD, ADD_MARGIN_TARGET_PCT, type ActionKind, type Snapshot } from '../../shared/protocol.ts';
 
@@ -24,6 +25,7 @@ const POLL_MS = 3000;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const lens = $<HTMLPreElement>('lens');
+const big = $<HTMLCanvasElement>('big'); // the glasses' big-number image, drawn by the same code
 const addrInput = $<HTMLInputElement>('addr');
 const netSelect = $<HTMLSelectElement>('net');
 const status = $<HTMLDivElement>('status');
@@ -55,7 +57,20 @@ function current() {
   return snap.positions[index]!;
 }
 
+/** Same image the glasses get, drawn at 2x for a sharp browser lens. Only on the position card. */
+function renderBig() {
+  const p = current();
+  const b = mode.kind === 'card' && snap && p ? bigNumberFor(p, 0, Infinity) : null;
+  big.hidden = !b;
+  if (!b) return;
+  const green = getComputedStyle(document.documentElement).getPropertyValue('--green').trim() || '#39ff5a';
+  big.width = BIG.width * 2;
+  big.height = BIG.height * 2;
+  drawBigNumber(big.getContext('2d')!, b, green, big.width, big.height);
+}
+
 function render() {
+  renderBig();
   const p = current();
   switch (mode.kind) {
     case 'card':

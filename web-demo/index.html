@@ -36,6 +36,9 @@
     margin: 0; padding: 2.2cqw 2.6cqw; color: var(--green); white-space: pre; overflow: hidden;
     font: 500 3.7cqw/1.38 Rajdhani, sans-serif; text-shadow: 0 0 .6cqw rgba(57, 255, 90, .45);
   }
+  /* The glasses' image container: x 360, y 62, 200x100 on the 576x288 lens. */
+  .lens canvas.big { position: absolute; left: 62.5%; top: 21.53%; width: 34.72%; height: 34.72%; filter: drop-shadow(0 0 .5cqw rgba(57, 255, 90, .45)); }
+  .lens canvas.big[hidden] { display: none; }
   .lens .tag { position: absolute; right: 1.6cqw; bottom: 1.2cqw; font: 600 1.6cqw Inter, sans-serif; color: #2c6b35; letter-spacing: .08em; }
   .pad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
   .pad button { padding: 14px 6px; }
@@ -82,6 +85,7 @@
       <pre id="lens">PERPGUARD
 ━━━━━━━━━━━━━━━━━━━━━━━━━━
 Loading...</pre>
+      <canvas id="big" class="big" hidden aria-hidden="true"></canvas>
       <span class="tag">EVEN G2 · 576×288</span>
     </div>
   </div>

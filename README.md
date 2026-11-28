@@ -25,17 +25,17 @@ It's the real glasses card on live Hyperliquid data for any address, plus a samp
    | 14:59 | Guardian: close 25% + safety stop | Guardian (nobody answered the DANGER alert) | 66029344164, 66029345793 |
 
    Later the safety stop closed the rest of the position. It was never liquidated.
-5. **Packaged app:** `perpguard-0.2.0.ehpk` on the [Releases page](https://github.com/JahanzaibMohsin9/perpguard/releases).
+5. **Packaged app:** `perpguard-0.3.0.ehpk` on the [Releases page](https://github.com/JahanzaibMohsin9/perpguard/releases).
 
 <details>
 <summary><b>Where each judging criterion is shown</b></summary>
 
 | Criterion | Where to see it |
 |---|---|
-| **Read and write** | Tap, pick the action, tap to confirm, and the order is filled. Or say "close half" or "add margin", or tap a Telegram button with the glasses off. Every order id above is a real testnet order. |
-| **Usefulness on G2** | One card per position, riskiest first: the distance to liquidation, the **time to liquidation at the current pace**, and a safety bar. Guardian protects the position when nobody answers the DANGER alert. |
-| **Technical execution** | Real Hyperliquid testnet orders signed by an agent wallet, with no SDK in between (signing checked against a test vector from the official Python SDK). 43 tests and CI on every push. Whisper runs locally. [Voice benchmark](backend/bench/results.md). |
-| **UX for display and voice** | Text-only cards in the glyphs the G2 renders. Fixed phrases that a tired trader can say. The confirm screen shows what was heard. `○ STALE` replaces `● LIVE` when the data is old. |
+| **Read and write** | Tap, pick the action, tap to confirm, and the order is filled. The glasses' own menu (temple or R1 ring) opens any action's confirm screen directly. Or say "close half" or "add margin", or tap a Telegram button with the glasses off. Every order id above is a real testnet order. |
+| **Usefulness on G2** | One card per position, riskiest first: the distance to liquidation, the **time to liquidation at the current pace**, and a safety bar. Guardian protects the position when nobody answers the DANGER alert. When the glasses come back on, **"While you were away"** lists what Guardian or Telegram did meanwhile. |
+| **Technical execution** | Real Hyperliquid testnet orders signed by an agent wallet, with no SDK in between (signing checked against a test vector from the official Python SDK). 45 tests and CI on every push. Whisper runs locally. [Voice benchmark](backend/bench/results.md). |
+| **UX for display and voice** | The distance to liquidation in **big digits**, boxed in DANGER, readable at a glance; everything else is text in the glyphs the G2 renders. Fixed phrases that a tired trader can say. The confirm screen shows what was heard. `○ STALE` replaces `● LIVE` when the data is old. |
 | **Business and safety** | Protective-only by design: closes and stops are reduce-only, added margin only moves your own free USDC, and the agent wallet can't withdraw. Paired glasses, admin-only group buttons, and an audit trail with order ids. |
 
 </details>
@@ -54,7 +54,7 @@ Leveraged traders get liquidated while they are away from their screens: walking
 
 | Surface | Features |
 |---|---|
-| **G2 glasses** | Live card per position: PnL, mark and liquidation price, % distance to liquidation, **time to liquidation at the current pace**, a safety bar, and an OK / ▲ WARNING / ▲ DANGER label. Riskiest position first. **Tap**: actions menu → confirm → result. **Hold to talk**: say *"add margin"*, *"close half"*, *"close all"*, *"break even"* or *"two percent stop"*. |
+| **G2 glasses** | Live card per position: PnL, mark and liquidation price, % distance to liquidation, **time to liquidation at the current pace**, a safety bar, and an OK / ▲ WARNING / ▲ DANGER label. The distance to liquidation is also drawn in **big digits** (an image container), boxed in DANGER. Riskiest position first. **Tap**: actions menu → confirm → result. The **glasses' own menu** (temple or R1 ring) lists the five protective actions and goes straight to the confirm screen. **While you were away**: when the glasses reconnect, they list what Telegram, the Mini App or Guardian did while they were off. **Hold to talk**: say *"add margin"*, *"close half"*, *"close all"*, *"break even"* or *"two percent stop"*. |
 | **Telegram bot** | Alerts when a position moves OK → WARNING → DANGER (and back to safe, silently), with action buttons. A **`/` command menu** (private chats and groups) and a bot description shown before Start. `/status`, `/alerts 8 3`, `/guardian on`, `/pause`, `/resume`. **Receipts** for every action, showing the new liquidation distance, **how many seconds after the alert** the position was protected, and a link to the order on the Hyperliquid explorer. **Voice notes** in private chats and in **group chats**: the bot transcribes them and replies with confirm buttons. |
 | **Live risk card** (`/live`) | One **pinned message that updates itself** as prices move: a safety bar, distance to liquidation, time to liquidation and the Guardian countdown, with protective buttons underneath. |
 | **Buddy protection in groups** | Link a group (a trading desk, or friends watching each other's back). Everyone sees the alerts; **group admins** can act on them. When someone steps in, every other linked chat gets "Close 50% ETH **by Ali in Trading Desk**". |
@@ -167,7 +167,7 @@ The packaged app runs on the phone, so it reaches the backend through a public U
 4. Put `VITE_BACKEND_URL=https://<domain>` in `glasses/.env.production.local`, then run `npm run pack -w glasses`.
 5. Open the app on the glasses. They show a 6-digit code. Send `/pair <code>` to your bot, and the glasses are linked.
 
-A ready-made `perpguard-0.2.0.ehpk` is on the [Releases page](https://github.com/JahanzaibMohsin9/perpguard/releases). It talks only to `http://localhost:8787`, so it works with a backend on the same machine (for example in the Even Hub simulator). It contains no keys and no server address of ours. For a phone, build your own with the steps above so it points at your URL.
+A ready-made `perpguard-0.3.0.ehpk` is on the [Releases page](https://github.com/JahanzaibMohsin9/perpguard/releases). It talks only to `http://localhost:8787`, so it works with a backend on the same machine (for example in the Even Hub simulator). It contains no keys and no server address of ours. For a phone, build your own with the steps above so it points at your URL.
 
 ### Environment variables (`backend/.env`)
 | Variable | Purpose |
@@ -190,7 +190,7 @@ A ready-made `perpguard-0.2.0.ehpk` is on the [Releases page](https://github.com
 ## Tests
 
 ```bash
-npm test    # 43 unit tests, also run by GitHub Actions on every push
+npm test    # 45 unit tests, also run by GitHub Actions on every push
 ```
 
 They cover:
