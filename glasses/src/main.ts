@@ -21,6 +21,7 @@ import {
   notUnderstoodCard,
   positionCard,
   resultCard,
+  STALE_AFTER_SEC,
   statusCard,
   thinkingCard,
   workingCard,
@@ -36,6 +37,7 @@ let glassesReady = false;
 let ws: WebSocket | null = null;
 let reconnectMs = 1000;
 let lastSnapshot: Snapshot | null = null;
+let lastSnapshotAt = 0; // local receive time: the phone clock may differ from the server's
 let positionIndex = 0;
 
 // UI state machine: card -> menu -> confirm -> working -> result -> card
@@ -51,6 +53,9 @@ type Mode =
   | { kind: 'result'; ok: boolean; message: string; title?: string };
 let mode: Mode = { kind: 'card' };
 const CONFIRM_TIMEOUT_MS = 10_000; // a stale confirm screen must never fire later
+// A tap this soon after the confirm screen appears is a bounce or a double tap from the screen before:
+// it must not send. The wearer has to see the confirm screen first.
+const CONFIRM_TAP_LOCK_MS = 600;
 let confirmTimer: ReturnType<typeof setTimeout> | undefined;
 
 // Push-to-talk audio buffer (16 kHz mono s16le chunks from the glasses mic).
@@ -106,7 +111,7 @@ function render() {
     case 'card': {
       if (!snap) return;
       const p = currentPosition();
-      return void show(p ? positionCard(snap, p, positionIndex) : emptyCard(snap));
+      return void show(p ? positionCard(snap, p, positionIndex, staleSec()) : emptyCard(snap));
     }
     case 'menu': {
       const p = positionFor(mode.coin);
@@ -205,6 +210,23 @@ async function stopListening() {
   });
 }
 
+function staleSec(): number {
+  return lastSnapshotAt ? (Date.now() - lastSnapshotAt) / 1000 : 0;
+}
+
+// If snapshots stop arriving (Hyperliquid unreachable, a half-dead socket), the card switches from
+// "● LIVE" to "○ STALE 14s" instead of showing old numbers as live. Redraws every 5 s while stale.
+let staleShown = -1;
+let statusShown = false; // the server already said what is wrong ("Hyperliquid unreachable"): keep that on screen
+setInterval(() => {
+  if (ws?.readyState !== WebSocket.OPEN || statusShown) return; // "Server offline" / status cards stay up
+  const age = staleSec();
+  const bucket = age >= STALE_AFTER_SEC ? Math.floor(age / 5) : -1;
+  if (bucket === staleShown) return;
+  staleShown = bucket;
+  if (mode.kind === 'card') render();
+}, 1000);
+
 const renderSnapshot = () => {
   // Live price updates only redraw the screens that show live data.
   if (mode.kind === 'card' || mode.kind === 'menu') render();
@@ -244,6 +266,9 @@ function connect() {
       setMode({ kind: 'result', ok: true, title: 'PAIRED', message: `Paired by ${msg.pairedBy}. These glasses can now protect your positions.` });
     } else if (msg.type === 'snapshot') {
       lastSnapshot = msg;
+      lastSnapshotAt = Date.now();
+      staleShown = -1;
+      statusShown = false;
       renderSnapshot();
     } else if (msg.type === 'notice') {
       // Guardian acted on its own: show it unless the wearer is in the middle of something.
@@ -262,6 +287,7 @@ function connect() {
         setMode({ kind: 'result', ok: msg.ok, message: msg.message });
       }
     } else if (msg.type === 'status' && mode.kind === 'card') {
+      statusShown = true;
       void show(statusCard(msg.message));
     }
   };
@@ -347,7 +373,7 @@ async function onEvent(event: EvenHubEvent) {
       break;
     case 'confirm':
       if (scroll) setMode({ kind: 'menu', coin: mode.coin, selected: 0 }); // scroll = cancel
-      else if (isClick && Date.now() < mode.expires) {
+      else if (isClick && Date.now() < mode.expires && Date.now() >= mode.expires - CONFIRM_TIMEOUT_MS + CONFIRM_TAP_LOCK_MS) {
         if (ws?.readyState !== WebSocket.OPEN) {
           setMode({ kind: 'result', ok: false, message: 'Server offline. Nothing was sent.' });
           break;

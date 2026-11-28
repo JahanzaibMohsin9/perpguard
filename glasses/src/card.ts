@@ -46,14 +46,19 @@ function riskLabel(distancePct: number | null): string {
   return 'OK';
 }
 
-export function positionCard(snap: Snapshot, p: PositionView, index: number): string {
+/** Seconds without a fresh snapshot before the card stops claiming LIVE (the server polls every 3 s). */
+export const STALE_AFTER_SEC = 10;
+
+/** staleSec: how long since the last snapshot arrived. Old numbers are never shown as live. */
+export function positionCard(snap: Snapshot, p: PositionView, index: number, staleSec = 0): string {
   const dist =
     p.liqDistancePct === null ? 'no liq price'
     : p.liqDistancePct >= 100 ? '>99% away'
     : `${p.liqDistancePct.toFixed(1)}% away`;
   const pager = snap.positions.length > 1 ? `  ${index + 1}/${snap.positions.length}` : '';
+  const live = staleSec >= STALE_AFTER_SEC ? `○ STALE ${staleSec >= 600 ? '10m+' : `${Math.floor(staleSec)}s`}` : `● LIVE  ${snap.network}`;
   return [
-    `PERPGUARD  ● LIVE  ${snap.network}${pager}`,
+    `PERPGUARD  ${live}${pager}`,
     '━━━━━━━━━━━━━━━━━━━━━━━━━━',
     `${p.coin} ${p.side} ${p.leverage}x   size ${p.size}`,
     `PnL ${fmtSigned(p.unrealizedPnl)} USDC`,

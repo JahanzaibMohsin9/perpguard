@@ -27,6 +27,19 @@ It's the real glasses card on live Hyperliquid data for any address, plus a samp
    Later the safety stop closed the rest of the position. It was never liquidated.
 5. **Packaged app:** `perpguard-0.2.0.ehpk` on the [Releases page](https://github.com/JahanzaibMohsin9/perpguard/releases).
 
+<details>
+<summary><b>Where each judging criterion is shown</b></summary>
+
+| Criterion | Where to see it |
+|---|---|
+| **Read and write** | Tap, pick the action, tap to confirm, and the order is filled. Or say "close half" or "add margin", or tap a Telegram button with the glasses off. Every order id above is a real testnet order. |
+| **Usefulness on G2** | One card per position, riskiest first: the distance to liquidation, the **time to liquidation at the current pace**, and a safety bar. Guardian protects the position when nobody answers the DANGER alert. |
+| **Technical execution** | Real Hyperliquid testnet orders signed by an agent wallet, with no SDK in between (signing checked against a test vector from the official Python SDK). 43 tests and CI on every push. Whisper runs locally. [Voice benchmark](backend/bench/results.md). |
+| **UX for display and voice** | Text-only cards in the glyphs the G2 renders. Fixed phrases that a tired trader can say. The confirm screen shows what was heard. `○ STALE` replaces `● LIVE` when the data is old. |
+| **Business and safety** | Protective-only by design: closes and stops are reduce-only, added margin only moves your own free USDC, and the agent wallet can't withdraw. Paired glasses, admin-only group buttons, and an audit trail with order ids. |
+
+</details>
+
 > ⚠️ **Testnet only.** PerpGuard trades on the Hyperliquid **testnet** and never holds user funds. It gives no financial advice. Every action is **protective**: it can reduce or protect a position, but it never opens or increases one.
 
 | Live risk card | Tap menu | Confirm | Receipt | Hold to talk |
@@ -67,7 +80,7 @@ The five protective actions:
 
 - **Agent (API) wallet.** PerpGuard signs with a Hyperliquid API wallet. That wallet can place and cancel orders for the account, but it **cannot withdraw**. When the backend starts, it checks on-chain that the agent is approved by the watched account. Trading stays disabled unless that check passes **and** the network is testnet.
 - **Every action is confirmed.**
-  - Glasses: the confirm screen cancels itself after 10 s.
+  - Glasses: the confirm screen cancels itself after 10 s, and a tap in its first 0.6 s is ignored, so a bounce or a double tap from the menu can't send.
   - Telegram buttons: the confirmation expires after 60 s.
   - Mini App: a confirm sheet.
   - Voice: voice only *selects* an action, and you still confirm it with a tap.
@@ -77,6 +90,7 @@ The five protective actions:
   - Remote clients (the Mini App, via the tunnel) start **read-only**. They can trade only after sending Telegram `initData` that passes **HMAC verification** and belongs to a linked chat or linked-group member.
   - Linking a Telegram chat requires a private pairing link.
   - **Glasses that are not on the server's machine** (the packaged app on a phone) start read-only and show a **6-digit pairing code**. A linked user sends `/pair 482913` to the bot from a private chat, and the glasses receive a device token kept in the glasses' storage. Only a SHA-256 hash of each token is stored on the server. `/devices` lists the paired glasses, and `/unpair` revokes them all.
+- **Old numbers are never shown as live.** If no fresh data arrives for 10 s, the glasses card's `● LIVE` turns into `○ STALE 14s`. If Hyperliquid can't be reached, the card says so instead of showing numbers.
 - **One action at a time** across glasses, bot and Mini App.
 - **Groups:** only the group's admins can press protective buttons. Other members see alerts and receipts only.
 - **Everything is recorded** in the audit trail (`/history`), including failed attempts.
@@ -176,7 +190,7 @@ A ready-made `perpguard-0.2.0.ehpk` is on the [Releases page](https://github.com
 ## Tests
 
 ```bash
-npm test    # 42 unit tests, also run by GitHub Actions on every push
+npm test    # 43 unit tests, also run by GitHub Actions on every push
 ```
 
 They cover:

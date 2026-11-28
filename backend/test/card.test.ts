@@ -26,6 +26,7 @@ const snap: Snapshot = {
 
 const cards: Record<string, string> = {
   position: positionCard(snap, p, 0),
+  stale: positionCard({ ...snap, positions: [p, p] }, p, 1, 23.4),
   empty: emptyCard({ ...snap, positions: [] }),
   menu: menuCard(p, 2),
   confirm: confirmCard(p, 'close50', 'close half'),
@@ -50,6 +51,13 @@ test('cards fit the lens: at most 9 lines', () => {
     const lines = text.split('\n').length;
     assert.ok(lines <= 9, `${name} card has ${lines} lines`);
   }
+});
+
+test('old data is never shown as live', () => {
+  assert.match(positionCard(snap, p, 0, 9), /● LIVE {2}testnet/);
+  assert.equal(cards.stale.split('\n')[0], 'PERPGUARD  ○ STALE 23s  2/2');
+  assert.doesNotMatch(cards.stale, /LIVE/);
+  assert.match(positionCard(snap, p, 0, 4000), /○ STALE 10m\+/);
 });
 
 test('position card shows the risk label and safety bar', () => {
