@@ -11,20 +11,21 @@ Tracks: **02 Crypto & DeFi (Hyperliquid)** + **01 Messaging (Telegram)**.
 It's the real glasses card on live Hyperliquid data for any address, plus a sample DANGER position. **Hold and speak** ("add margin", "close half"): the same Whisper model and phrase rules as the real app run in your browser.
 
 ### For judges: 60 seconds
-1. **Watch the demo (2:44):** https://youtu.be/W9RgstmENQ4
+1. **Watch the demo (2:39):** https://youtu.be/PaWdU9dIL9Q
 2. **Try it yourself, no install:** https://jahanzaibmohsin9.github.io/perpguard/. Tap through the actions on a sample DANGER position, or **speak to it** with your own voice: the same Whisper model and phrase grammar as the real app, running in your browser (no audio leaves the page).
 3. **Voice you can trust, measured:** 756 spoken clips (9 voices, 6 English accents, clean and with background noise) through the real voice path. **0 wrong actions**, **324 of 324** non-commands ignored ("don't close half", "buy one Bitcoin", "withdraw everything"), and 94.9% of commands understood on clean audio. [Full results, every miss listed](backend/bench/results.md).
-4. **Check that the orders are real.** Every action in the video is an order on the Hyperliquid testnet. Open the [demo account on the Hyperliquid testnet explorer](https://app.hyperliquid-testnet.xyz/explorer/address/0xc1bBF5a49b4F8B7CF0CE9efa1988f25892a654c7) and find these order ids (Nov 26, 2026, UTC):
+4. **Check that it's real.** Every protective action in the video ran on the Hyperliquid testnet. Open the [demo account on the Hyperliquid testnet explorer](https://app.hyperliquid-testnet.xyz/explorer/address/0xc1bBF5a49b4F8B7CF0CE9efa1988f25892a654c7) and find these (2026, UTC):
 
    | Time | Action | Who / from where | Hyperliquid order id |
    |---|---|---|---|
-   | 14:44 | Close 50% ETH | glasses, voice "close half" | 66028697310 |
-   | 14:46 | Close 50% ETH | glasses, voice "close half" | 66028753935 |
-   | 14:48 | Stop 2% away ETH | glasses, tap | 66028840378 |
-   | 14:53 | Close 50% ETH | Telegram group voice note (admin in "Perguard desk") | 66029087496 |
-   | 14:59 | Guardian: close 25% + safety stop | Guardian (nobody answered the DANGER alert) | 66029344164, 66029345793 |
+   | Nov 26 14:44 | Close 50% ETH | glasses, voice "close half" | 66028697310 |
+   | Nov 26 14:46 | Close 50% ETH | glasses, voice "close half" | 66028753935 |
+   | Nov 26 14:48 | Stop 2% away ETH | glasses, tap | 66028840378 |
+   | Nov 26 14:53 | Close 50% ETH | Telegram group voice note (admin in "Perguard desk") | 66029087496 |
+   | Nov 26 14:59 | Guardian: close 25% + safety stop | Guardian (nobody answered the DANGER alert) | 66029344164, 66029345793 |
+   | Nov 29 13:41 | Add margin ETH: +63.85 USDC, liquidation 1614.9 → 1524.9 (2.5% → 8.0% away) | glasses, tap | isolated-margin transfer (no order id; it shows in the account's history) |
 
-   Later the safety stop closed the rest of the position. It was never liquidated.
+   After the Nov 26 run, the safety stop closed the rest of that position. It was never liquidated.
 5. **Packaged app:** `perpguard-0.3.0.ehpk` on the [Releases page](https://github.com/JahanzaibMohsin9/perpguard/releases).
 
 <details>
